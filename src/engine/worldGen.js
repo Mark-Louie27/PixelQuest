@@ -3,9 +3,10 @@ import { TILES, WORLD_COLS, WORLD_ROWS, BIOMES } from '../data/constants';
 // ── Simple seeded pseudo-random (mulberry32) ──────────────
 function mulberry32(seed) {
   return function () {
-    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
@@ -24,19 +25,15 @@ function makeNoise(seed) {
     const xf = sx - Math.floor(sx);
     const yf = sy - Math.floor(sy);
 
-    const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+    const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
     const lerp = (a, b, t) => a + t * (b - a);
 
     const aa = table[(xi + yi * size) % (size * size)];
-    const ba = table[((xi + 1) + yi * size) % (size * size)];
+    const ba = table[(xi + 1 + yi * size) % (size * size)];
     const ab = table[(xi + (yi + 1) * size) % (size * size)];
-    const bb = table[((xi + 1) + (yi + 1) * size) % (size * size)];
+    const bb = table[(xi + 1 + (yi + 1) * size) % (size * size)];
 
-    return lerp(
-      lerp(aa, ba, fade(xf)),
-      lerp(ab, bb, fade(xf)),
-      fade(yf)
-    );
+    return lerp(lerp(aa, ba, fade(xf)), lerp(ab, bb, fade(xf)), fade(yf));
   };
 }
 
@@ -51,9 +48,10 @@ export function generateWorld(seed = 42) {
   for (let y = 0; y < WORLD_ROWS; y++) {
     const row = [];
     for (let x = 0; x < WORLD_COLS; x++) {
-      const elevation = noise(x, y, 8) * 0.6 + noise(x, y, 4) * 0.3 + noise(x, y, 2) * 0.1;
-      const moisture  = noise(x + 100, y + 100, 10);
-      const temperature = 1 - (y / WORLD_ROWS); // north = colder
+      const elevation =
+        noise(x, y, 8) * 0.6 + noise(x, y, 4) * 0.3 + noise(x, y, 2) * 0.1;
+      const moisture = noise(x + 100, y + 100, 10);
+      const temperature = 1 - y / WORLD_ROWS; // north = colder
 
       let tile;
 
@@ -85,7 +83,7 @@ export function generateWorld(seed = 42) {
 
       if (base === TILES.GRASS) {
         if (r < 0.12) objects[key] = TILES.TREE;
-        else if (r < 0.20) objects[key] = TILES.TALL_GRASS;
+        else if (r < 0.2) objects[key] = TILES.TALL_GRASS;
         else if (r < 0.23) objects[key] = TILES.FLOWER;
         else if (r < 0.25) objects[key] = TILES.MUSHROOM;
       } else if (base === TILES.STONE) {

@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const SAVE_KEY = 'pixelquest_save_v1';
+const SAVE_KEY = "pixelquest_save_v1";
 
 export async function saveGame(state) {
   try {
@@ -17,7 +17,7 @@ export async function saveGame(state) {
     await AsyncStorage.setItem(SAVE_KEY, JSON.stringify(data));
     return true;
   } catch (e) {
-    console.error('Save failed:', e);
+    console.error("Save failed:", e);
     return false;
   }
 }
@@ -28,7 +28,7 @@ export async function loadGame() {
     if (!raw) return null;
     return JSON.parse(raw);
   } catch (e) {
-    console.error('Load failed:', e);
+    console.error("Load failed:", e);
     return null;
   }
 }
@@ -38,14 +38,18 @@ export async function deleteSave() {
 }
 
 export function hasSave() {
-  return AsyncStorage.getItem(SAVE_KEY).then(v => v !== null);
+  return AsyncStorage.getItem(SAVE_KEY).then((v) => v !== null);
 }
 
 // Strip non-serializable refs from inventory
 function serializeInventory(inventory) {
   const out = {};
   Object.entries(inventory).forEach(([id, slot]) => {
-    out[id] = { itemId: id, quantity: slot.quantity, durability: slot.durability };
+    out[id] = {
+      itemId: id,
+      quantity: slot.quantity,
+      durability: slot.durability,
+    };
   });
   return out;
 }

@@ -11,20 +11,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GameProvider, useGame } from "../engine/gameState";
-import { generateWorld } from "../engine/worldGen";
-import {
-  PALETTE,
-  TILE_HARVESTABLE,
-  TILES,
-  WORLD_COLS,
-  WORLD_ROWS,
-} from "../data/constants";
-import { getEffectiveTile } from "../engine/worldGen";
+import { generateWorld, getEffectiveTile } from "../engine/worldGen";
+import { PALETTE, TILE_HARVESTABLE, TILES } from "../data/constants";
 import HUD from "../components/HUD";
 import DPad from "../components/DPad";
 import PixelWorldView from "../components/PixelWorldView";
 
-const { width: SW } = Dimensions.get("window");
+const { width: SW, height: SH } = Dimensions.get("window");
 
 export default function GameScreenWrapper({ navigation }) {
   return (
@@ -46,19 +39,19 @@ function GameScreenInner({ navigation }) {
     dispatch({ type: "INIT_WORLD", world });
   }, []);
 
-  // Game loop
+  // Game loop — 100ms tick
   useEffect(() => {
     tickRef.current = setInterval(() => dispatch({ type: "GAME_TICK" }), 100);
     return () => clearInterval(tickRef.current);
   }, []);
 
-  // Game over
+  // Game over alert
   useEffect(() => {
     if (state.gameOver) {
       clearInterval(tickRef.current);
       Alert.alert(
         "💀 Game Over",
-        `Day ${state.day} · Level ${state.player.level}`,
+        `Day ${state.day}  ·  Level ${state.player.level}`,
         [
           { text: "↺ Try Again", onPress: () => navigation.replace("Game") },
           { text: "⌂ Main Menu", onPress: () => navigation.navigate("Title") },
@@ -82,11 +75,11 @@ function GameScreenInner({ navigation }) {
     const tx = player.x + ddx,
       ty = player.y + ddy;
 
-    // Check for adjacent enemy first
+    // Attack adjacent enemy first
     const adjEnemy = state.enemies.find(
       (e) =>
-        Math.abs(e.x - tx) + Math.abs(e.y - ty) <= 1 ||
-        (e.x === tx && e.y === ty),
+        (e.x === tx && e.y === ty) ||
+        Math.abs(e.x - player.x) + Math.abs(e.y - player.y) <= 1,
     );
     if (adjEnemy) {
       dispatch({ type: "ATTACK_ENEMY", enemyId: adjEnemy.id });
@@ -107,7 +100,6 @@ function GameScreenInner({ navigation }) {
         color: PALETTE.amber,
       });
     } else {
-      // Try harvesting self tile or use hotbar item
       const selfTile = getEffectiveTile(state.world, player.x, player.y);
       if (TILE_HARVESTABLE[selfTile]) {
         dispatch({ type: "HARVEST", x: player.x, y: player.y });
@@ -132,7 +124,7 @@ function GameScreenInner({ navigation }) {
     () => navigation.navigate("Crafting", { station: null }),
     [navigation],
   );
-  const handleSelectHotbar = useCallback(
+  const handleHotbar = useCallback(
     (i) => dispatch({ type: "SELECT_HOTBAR", index: i }),
     [dispatch],
   );
@@ -146,27 +138,21 @@ function GameScreenInner({ navigation }) {
     dispatch({ type: "TOGGLE_PAUSE" });
   };
 
+  const { timeOfDay, isNight } = state;
+  const skyColor = getSkyColor(timeOfDay || 0);
+
   if (!state.world) {
     return (
       <View style={styles.loading}>
-        <Text style={styles.loadingAnim}>⚙️</Text>
-        <Text style={styles.loadingText}>Generating world...</Text>
+        <Text style={styles.loadEmoji}>⚙️</Text>
+        <Text style={styles.loadText}>Generating world...</Text>
       </View>
     );
   }
 
-  // Sky color based on time of day
-  const { timeOfDay, isNight } = state;
-  const skyColor = getSkyColor(timeOfDay);
-
   return (
-    <View
-      style={[
-        styles.root,
-        { paddingTop: insets.top, backgroundColor: skyColor },
-      ]}
-    >
-      {/* HUD */}
+    <View style={[styles.root, { backgroundColor: skyColor }]}>
+      {/* TOP HUD — full width */}
       <HUD
         player={state.player}
         hotbar={state.hotbar}
@@ -175,69 +161,78 @@ function GameScreenInner({ navigation }) {
         messages={state.messages}
         day={state.day}
         isNight={isNight}
-        onSelectHotbar={handleSelectHotbar}
+        onSelectHotbar={handleHotbar}
         onPause={handlePause}
       />
 
-      {/* World */}
-      <View style={styles.worldWrap}>
-        <PixelWorldView
-          world={state.world}
-          player={state.player}
-          enemies={state.enemies}
-          particles={state.particles}
-          isNight={isNight}
-          timeOfDay={timeOfDay}
-        />
+      {/* MAIN ROW: DPad | World | Side Panel */}
+      <View style={styles.mainRow}>
+        {/* LEFT — D-Pad */}
+        <View style={[styles.leftPanel, { paddingLeft: insets.left + 6 }]}>
+          <DPad
+            onMove={handleMove}
+            onAction={handleAction}
+            onInventory={handleInventory}
+            onCraft={handleCraft}
+          />
+        </View>
 
-        {/* Night overlay */}
-        {isNight && <View style={styles.nightOverlay} pointerEvents="none" />}
+        {/* CENTER — World */}
+        <View style={styles.worldWrap}>
+          <PixelWorldView
+            world={state.world}
+            player={state.player}
+            enemies={state.enemies}
+            particles={state.particles}
+            isNight={isNight}
+            timeOfDay={timeOfDay}
+          />
+          {isNight && <View style={styles.nightOverlay} pointerEvents="none" />}
+        </View>
 
-        {/* Quest button */}
-        <TouchableOpacity
-          style={styles.questBtn}
-          onPress={() => navigation.navigate("Quests")}
-        >
-          <Text style={styles.questBtnText}>📋</Text>
-        </TouchableOpacity>
-
-        {/* Pause button */}
-        <TouchableOpacity style={styles.pauseBtn} onPress={handlePause}>
-          <Text style={styles.pauseBtnText}>⏸</Text>
-        </TouchableOpacity>
+        {/* RIGHT — Mini info panel */}
+        <View style={[styles.rightPanel, { paddingRight: insets.right + 6 }]}>
+          <MiniPanel state={state} navigation={navigation} />
+        </View>
       </View>
-
-      {/* D-Pad */}
-      <DPad
-        onMove={handleMove}
-        onAction={handleAction}
-        onInventory={handleInventory}
-        onCraft={handleCraft}
-      />
 
       {/* Pause Modal */}
       <Modal visible={paused} transparent animationType="fade">
-        <View style={styles.pauseOverlay}>
-          <View style={styles.pausePanel}>
+        <View style={styles.pauseBg}>
+          <View style={styles.pauseBox}>
             <Text style={styles.pauseTitle}>⏸ PAUSED</Text>
-            <Text style={styles.pauseStats}>
-              Day {state.day} · Level {state.player.level} · XP{" "}
-              {state.player.xp}
+            <Text style={styles.pauseSub}>
+              Day {state.day} · Level {state.player.level}
             </Text>
-            <TouchableOpacity style={styles.pauseBtn2} onPress={handleResume}>
-              <Text style={styles.pauseBtn2Text}>▶ Resume</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.pauseBtn2, styles.pauseBtn2Red]}
+            <PauseBtn
+              label="▶  Resume"
+              onPress={handleResume}
+              color={PALETTE.green}
+            />
+            <PauseBtn
+              label="📋  Quests"
+              onPress={() => {
+                handleResume();
+                navigation.navigate("Quests");
+              }}
+              color={PALETTE.accent}
+            />
+            <PauseBtn
+              label="🗺️  World Map"
+              onPress={() => {
+                handleResume();
+                navigation.navigate("Map");
+              }}
+              color={PALETTE.blue}
+            />
+            <PauseBtn
+              label="⌂  Main Menu"
               onPress={() => {
                 handleResume();
                 navigation.navigate("Title");
               }}
-            >
-              <Text style={[styles.pauseBtn2Text, { color: PALETTE.red }]}>
-                ⌂ Main Menu
-              </Text>
-            </TouchableOpacity>
+              color={PALETTE.red}
+            />
           </View>
         </View>
       </Modal>
@@ -245,14 +240,95 @@ function GameScreenInner({ navigation }) {
   );
 }
 
+// ── Mini right-side panel ────────────────────────────────
+function MiniPanel({ state, navigation }) {
+  const activeQuests = state.quests.filter((q) => !q.claimed);
+  const readyQuests = state.quests.filter((q) => q.done && !q.claimed);
+  const enemies = state.enemies;
+
+  return (
+    <View style={styles.miniPanel}>
+      {/* Enemy counter */}
+      <View style={styles.miniCard}>
+        <Text style={styles.miniCardTitle}>⚔️ ENEMIES</Text>
+        {enemies.length === 0 ? (
+          <Text style={styles.miniDim}>None nearby</Text>
+        ) : (
+          enemies.slice(0, 4).map((e) => (
+            <View key={e.id} style={styles.enemyRow}>
+              <Text style={styles.enemyEmoji}>
+                {{ slime: "🟢", goblin: "👺", bat: "🦇", troll: "👹" }[e.type]}
+              </Text>
+              <View style={styles.enemyHpTrack}>
+                <View
+                  style={[
+                    styles.enemyHpFill,
+                    {
+                      width: `${(e.hp / e.maxHp) * 100}%`,
+                      backgroundColor:
+                        e.hp / e.maxHp > 0.5 ? PALETTE.green : PALETTE.red,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ))
+        )}
+      </View>
+
+      {/* Quest tracker */}
+      <View style={styles.miniCard}>
+        <Text style={styles.miniCardTitle}>📋 QUESTS</Text>
+        {readyQuests.length > 0 && (
+          <Text style={[styles.miniDim, { color: PALETTE.amber }]}>
+            ✅ {readyQuests.length} ready to claim!
+          </Text>
+        )}
+        {activeQuests.slice(0, 2).map((q) => (
+          <View key={q.id} style={styles.questRow}>
+            <Text style={styles.questName} numberOfLines={1}>
+              {q.title}
+            </Text>
+            <Text style={styles.questProg}>
+              {q.progress}/{q.goal.amount}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      {/* XP / Stats */}
+      <View style={styles.miniCard}>
+        <Text style={styles.miniCardTitle}>⭐ STATS</Text>
+        <Text style={styles.miniStat}>🏆 Level {state.player.level}</Text>
+        <Text style={styles.miniStat}>
+          ⭐ XP {state.player.xp}/{state.player.level * 100}
+        </Text>
+        <Text style={styles.miniStat}>
+          📦 Items {Object.keys(state.inventory).length}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function PauseBtn({ label, onPress, color }) {
+  return (
+    <TouchableOpacity
+      style={[styles.pauseBtn, { borderColor: color + "88" }]}
+      onPress={onPress}
+    >
+      <Text style={[styles.pauseBtnText, { color }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 function getSkyColor(t) {
-  // t: 0=dawn, 0.25=morning, 0.5=noon, 0.75=dusk, 1=night
-  if (t < 0.1 || t > 0.9) return "#0a0a1a"; // night
-  if (t < 0.2) return "#1a1a3a"; // pre-dawn
-  if (t < 0.35) return "#ffa040"; // sunrise
-  if (t < 0.55) return "#87ceeb"; // day
-  if (t < 0.65) return "#ff6030"; // sunset
-  return "#1a0a2a"; // twilight
+  if (t < 0.08 || t > 0.92) return "#050510";
+  if (t < 0.18) return "#1a1a3a";
+  if (t < 0.32) return "#ff8833";
+  if (t < 0.58) return "#5ba0d0";
+  if (t < 0.68) return "#ff5522";
+  return "#120820";
 }
 
 const styles = StyleSheet.create({
@@ -263,61 +339,96 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: PALETTE.bg,
   },
-  loadingAnim: { fontSize: 40, marginBottom: 12 },
-  loadingText: {
+  loadEmoji: { fontSize: 40, marginBottom: 12 },
+  loadText: {
     color: PALETTE.accent,
     fontSize: 16,
     letterSpacing: 2,
     fontWeight: "700",
   },
-  worldWrap: { flex: 1, overflow: "hidden", position: "relative" },
+
+  mainRow: { flex: 1, flexDirection: "row" },
+
+  leftPanel: {
+    justifyContent: "center",
+    backgroundColor: "rgba(10,10,18,0.85)",
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRightWidth: 1,
+    borderRightColor: PALETTE.border,
+  },
+
+  worldWrap: {
+    flex: 1,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   nightOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,30,0.45)",
+    backgroundColor: "rgba(0,0,30,0.42)",
   },
-  questBtn: {
-    position: "absolute",
-    top: 10,
-    left: 10,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    borderRadius: 20,
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
+
+  rightPanel: {
+    width: 150,
+    backgroundColor: "rgba(10,10,18,0.88)",
+    borderLeftWidth: 1,
+    borderLeftColor: PALETTE.border,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    gap: 8,
+  },
+  miniPanel: { flex: 1, gap: 8 },
+  miniCard: {
+    backgroundColor: PALETTE.bgCard,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: PALETTE.border,
+    padding: 7,
+    gap: 4,
   },
-  questBtnText: { fontSize: 20 },
-  pauseBtn: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    borderRadius: 20,
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: PALETTE.border,
+  miniCardTitle: {
+    color: PALETTE.accent,
+    fontSize: 8,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+    marginBottom: 2,
   },
-  pauseBtnText: { fontSize: 18, color: PALETTE.textPrim },
-  pauseOverlay: {
+  miniDim: { color: PALETTE.textDim, fontSize: 9 },
+  enemyRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  enemyEmoji: { fontSize: 12 },
+  enemyHpTrack: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.75)",
+    height: 4,
+    backgroundColor: PALETTE.bgPanel,
+    borderRadius: 2,
+    overflow: "hidden",
+  },
+  enemyHpFill: { height: "100%", borderRadius: 2 },
+  questRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  questName: { color: PALETTE.textSec, fontSize: 9, flex: 1 },
+  questProg: { color: PALETTE.cyan, fontSize: 9, fontWeight: "700" },
+  miniStat: { color: PALETTE.textSec, fontSize: 9 },
+
+  pauseBg: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.8)",
     alignItems: "center",
     justifyContent: "center",
   },
-  pausePanel: {
+  pauseBox: {
     backgroundColor: PALETTE.bgPanel,
     borderRadius: 16,
     padding: 28,
     borderWidth: 1,
     borderColor: PALETTE.border,
-    width: 260,
+    width: 280,
     alignItems: "center",
-    gap: 14,
+    gap: 10,
   },
   pauseTitle: {
     color: PALETTE.textPrim,
@@ -325,15 +436,13 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 3,
   },
-  pauseStats: { color: PALETTE.textSec, fontSize: 12 },
-  pauseBtn2: {
+  pauseSub: { color: PALETTE.textSec, fontSize: 12, marginBottom: 4 },
+  pauseBtn: {
     borderWidth: 1,
-    borderColor: PALETTE.borderBright,
     borderRadius: 8,
-    paddingVertical: 12,
+    paddingVertical: 11,
     width: "100%",
     alignItems: "center",
   },
-  pauseBtn2Red: { borderColor: PALETTE.red + "66" },
-  pauseBtn2Text: { color: PALETTE.textPrim, fontSize: 15, fontWeight: "700" },
+  pauseBtnText: { fontSize: 14, fontWeight: "700" },
 });

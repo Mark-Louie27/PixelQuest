@@ -1,12 +1,12 @@
 import React, { useCallback } from "react";
 import { View, TouchableOpacity, StyleSheet, Text } from "react-native";
 import * as Haptics from "expo-haptics";
-import { PALETTE } from "../data/constants";
 
-const BTN = 48;
+const D = 44; // dpad button size
+const A = 48; // action button size
 
 export default function DPad({ onMove, onAction, onInventory, onCraft }) {
-  const press = useCallback(
+  const move = useCallback(
     (dx, dy) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       onMove(dx, dy);
@@ -14,40 +14,60 @@ export default function DPad({ onMove, onAction, onInventory, onCraft }) {
     [onMove],
   );
 
+  const tap = useCallback((fn) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    fn();
+  }, []);
+
   return (
-    <View style={styles.container}>
-      {/* LEFT — D-PAD */}
+    <View style={styles.root}>
+      {/* ── D-PAD ── */}
       <View style={styles.dpad}>
-        <View style={styles.row}>
-          <DBtn icon="▲" onPress={() => press(0, -1)} />
+        {/* Row: UP */}
+        <View style={styles.dRow}>
+          <View style={styles.gap} />
+          <DBtn icon="▲" onPress={() => move(0, -1)} />
+          <View style={styles.gap} />
         </View>
-        <View style={styles.row}>
-          <DBtn icon="◄" onPress={() => press(-1, 0)} />
-          <View style={styles.center} />
-          <DBtn icon="►" onPress={() => press(1, 0)} />
+        {/* Row: LEFT · MID · RIGHT */}
+        <View style={styles.dRow}>
+          <DBtn icon="◄" onPress={() => move(-1, 0)} />
+          <View style={styles.dMid} />
+          <DBtn icon="►" onPress={() => move(1, 0)} />
         </View>
-        <View style={styles.row}>
-          <DBtn icon="▼" onPress={() => press(0, 1)} />
+        {/* Row: DOWN */}
+        <View style={styles.dRow}>
+          <View style={styles.gap} />
+          <DBtn icon="▼" onPress={() => move(0, 1)} />
+          <View style={styles.gap} />
         </View>
       </View>
 
-      {/* RIGHT — ACTION BUTTONS */}
+      {/* ── DIVIDER ── */}
+      {/* <View style={styles.divider} /> */}
+
+      {/* ── ACTION BUTTONS ── */}
       <View style={styles.actions}>
-        <View style={styles.actionsRow}>
-          <ABtn label="⚡" sub="ACT" color={PALETTE.green} onPress={onAction} />
+        <View style={styles.aRow}>
           <ABtn
-            label="🎒"
-            sub="BAG"
-            color={PALETTE.blue}
-            onPress={onInventory}
+            emoji="⚡"
+            label="ACT"
+            color="#44cc77"
+            onPress={() => tap(onAction)}
+          />
+          <ABtn
+            emoji="🎒"
+            label="BAG"
+            color="#3388ff"
+            onPress={() => tap(onInventory)}
           />
         </View>
-        <View style={styles.actionsRow}>
+        <View style={styles.aRow}>
           <ABtn
-            label="⚒️"
-            sub="CRAFT"
-            color={PALETTE.accent}
-            onPress={onCraft}
+            emoji="⚒️"
+            label="CRAFT"
+            color="#aa55ff"
+            onPress={() => tap(onCraft)}
           />
         </View>
       </View>
@@ -57,62 +77,65 @@ export default function DPad({ onMove, onAction, onInventory, onCraft }) {
 
 function DBtn({ icon, onPress }) {
   return (
-    <TouchableOpacity style={styles.dBtn} onPress={onPress} activeOpacity={0.6}>
+    <TouchableOpacity style={styles.dBtn} onPress={onPress} activeOpacity={0.4}>
       <Text style={styles.dIcon}>{icon}</Text>
     </TouchableOpacity>
   );
 }
 
-function ABtn({ label, sub, color, onPress }) {
+function ABtn({ emoji, label, color, onPress }) {
   return (
     <TouchableOpacity
-      style={[styles.aBtn, { borderColor: color }]}
-      onPress={() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        onPress();
-      }}
-      activeOpacity={0.7}
+      style={[styles.aBtn, { borderColor: color + "aa" }]}
+      onPress={onPress}
+      activeOpacity={0.5}
     >
-      <Text style={styles.aIcon}>{label}</Text>
-      <Text style={[styles.aSub, { color }]}>{sub}</Text>
+      <Text style={styles.aEmoji}>{emoji}</Text>
+      <Text style={[styles.aLabel, { color }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: "row",
+  root: {
+    flex: 1,
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 8,
+    justifyContent: "center",
     paddingVertical: 6,
-    gap: 12,
+    gap: 10,
   },
-  dpad: { alignItems: "center", gap: 2 },
-  row: { flexDirection: "row", alignItems: "center", gap: 2 },
-  center: { width: BTN, height: BTN },
+
+  // D-pad
+  dpad: { alignItems: "center" },
+  dRow: { flexDirection: "row", alignItems: "center" },
+  gap: { width: D, height: D },
+  dMid: { width: D * 0.5, height: D },
   dBtn: {
-    width: BTN,
-    height: BTN,
-    backgroundColor: PALETTE.bgCard,
-    borderWidth: 1,
-    borderColor: PALETTE.border,
-    borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dIcon: { color: PALETTE.textPrim, fontSize: 16 },
-  actions: { gap: 6 },
-  actionsRow: { flexDirection: "row", gap: 6 },
-  aBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: D,
+    height: D,
+    backgroundColor: "#111122",
     borderWidth: 1.5,
-    backgroundColor: PALETTE.bgCard,
+    borderColor: "#1e1e36",
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },
-  aIcon: { fontSize: 18 },
-  aSub: { fontSize: 7, fontWeight: "700", letterSpacing: 0.5 },
+  dIcon: { color: "#7777aa", fontSize: 14, fontWeight: "900" },
+
+  divider: { width: "80%", height: 1, backgroundColor: "#111128" },
+
+  // Action buttons
+  actions: { alignItems: "flex-end", gap: 10 },
+  aRow: { flexDirection: "row", gap: 8 },
+  aBtn: {
+    width: A,
+    height: A,
+    borderRadius: A / 2,
+    borderWidth: 2,
+    backgroundColor: "#0c0c1c",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aEmoji: { fontSize: 17 },
+  aLabel: { fontSize: 6, fontWeight: "900", letterSpacing: 0.5, marginTop: 1 },
 });
